@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import pg from 'pg'
 
 const { Pool } = pg
@@ -11,13 +10,11 @@ if (!process.env.DATABASE_URL) {
 function getSslConfig() {
   if (process.env.DB_SSLMODE !== 'require') return false
 
-  if (!process.env.DB_SSL_CA) {
-    throw new Error('DB_SSL_CA is required when DB_SSLMODE=require')
-  }
-
   return {
     rejectUnauthorized: true,
-    ca: readFileSync(resolve(process.cwd(), process.env.DB_SSL_CA), 'utf8'),
+    // Keep this path static so Vercel's file tracer packages the Supabase CA.
+    // Resolve it from this module instead of relying on the function's cwd.
+    ca: readFileSync(new URL('../../supabase-ca.crt', import.meta.url), 'utf8'),
   }
 }
 
