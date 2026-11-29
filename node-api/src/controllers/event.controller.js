@@ -1,18 +1,47 @@
 import { pool } from '../config/db.js'
 
+const publicStatuses = ['published', 'suspended', 'rescheduled', 'past']
+
 export function healthCheck(request, response) {
   response.json({ ok: true, service: 'node-events-api' })
 }
 
 export async function listEvents(request, response, next) {
   try {
-    const result = await pool.query(
-      request.query.status
+    const isAdmin = request.user?.role === 'admin'
+    const email = request.user?.email
+    const requestedStatus = request.query.status
+    let query
+    let values
+
+    if (isAdmin) {
+      query = requestedStatus
         ? 'SELECT * FROM events WHERE status = $1 ORDER BY start_at'
-        : 'SELECT * FROM events ORDER BY start_at',
-      request.query.status ? [request.query.status] : []
-    )
-    response.json(result.rows)
+        : 'SELECT * FROM events ORDER BY start_at'
+      values = requestedStatus ? [requestedStatus] : []
+    } else if (email) {
+      query = `SELECT * FROM events
+        WHERE (status = ANY($1::text[]) OR organizer_email = $2)
+          AND ($3::text IS NULL OR status = $3)
+        ORDER BY start_at`
+      values = [publicStatuses, email, requestedStatus || null]
+    } else {
+      if (requestedStatus && !publicStatuses.includes(requestedStatus)) {
+        response.status(400).json({ message: 'Estado no disponible' })
+        return
+      }
+      query = `SELECT * FROM events
+        WHERE status = ANY($1::text[])
+          AND ($2::text IS NULL OR status = $2)
+        ORDER BY start_at`
+      values = [publicStatuses, requestedStatus || null]
+    }
+
+    const result = await pool.query(query, values)
+    response.json(result.rows.map((event) => {
+      if (isAdmin || (email && event.organizer_email === email)) return event
+      return { ...event, organizer_email: null, review_note: null }
+    }))
   } catch (error) {
     next(error)
   }
@@ -25,7 +54,16 @@ export async function getEvent(request, response, next) {
       response.status(404).json({ message: 'Evento no encontrado' })
       return
     }
-    response.json(result.rows[0])
+    const event = result.rows[0]
+    const isAdmin = request.user?.role === 'admin'
+    const isOwner = request.user?.email === event.organizer_email
+    if (!isAdmin && !isOwner && !publicStatuses.includes(event.status)) {
+      response.status(404).json({ message: 'Evento no encontrado' })
+      return
+    }
+    response.json(isAdmin || isOwner
+      ? event
+      : { ...event, organizer_email: null, review_note: null })
   } catch (error) {
     next(error)
   }
