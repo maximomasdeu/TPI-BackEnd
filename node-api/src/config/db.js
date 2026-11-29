@@ -48,4 +48,42 @@ export async function initializeDatabase() {
       submitted_at DATE NOT NULL DEFAULT CURRENT_DATE
     )
   `)
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS anniversaries (
+      id BIGSERIAL PRIMARY KEY,
+      slug VARCHAR(200) UNIQUE NOT NULL,
+      title VARCHAR(200) NOT NULL,
+      description TEXT NOT NULL,
+      day SMALLINT NOT NULL CHECK (day BETWEEN 1 AND 31),
+      month SMALLINT NOT NULL CHECK (month BETWEEN 1 AND 12),
+      organization VARCHAR(200) NOT NULL,
+      image TEXT,
+      status VARCHAR(30) NOT NULL DEFAULT 'pending',
+      review_note TEXT,
+      organizer_email VARCHAR(254) NOT NULL,
+      submitted_at DATE NOT NULL DEFAULT CURRENT_DATE
+    )
+  `)
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS contact_messages (
+      id BIGSERIAL PRIMARY KEY,
+      name VARCHAR(200) NOT NULL,
+      email VARCHAR(254) NOT NULL,
+      subject VARCHAR(200) NOT NULL,
+      message TEXT NOT NULL,
+      submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `)
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS event_alert_subscriptions (
+      id BIGSERIAL PRIMARY KEY,
+      event_slug VARCHAR(200) NOT NULL,
+      email VARCHAR(254) NOT NULL,
+      subscribed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (event_slug, email)
+    )
+  `)
 }

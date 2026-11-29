@@ -1,4 +1,5 @@
 import { pool } from '../config/db.js'
+import { resolveImage } from '../services/storage.service.js'
 
 const publicStatuses = ['published', 'suspended', 'rescheduled', 'past']
 
@@ -79,6 +80,10 @@ export async function createEvent(request, response, next) {
       return
     }
 
+    const image = request.body.image_source
+      ? await resolveImage(request.body.image_source, 'events', body.slug)
+      : body.image || null
+
     const result = await pool.query(
       `INSERT INTO events (
         slug, title, category, description, image, start_at, end_at,
@@ -88,7 +93,7 @@ export async function createEvent(request, response, next) {
         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'pending',CURRENT_DATE
       ) RETURNING *`,
       [
-        body.slug, body.title, body.category, body.description, body.image || null,
+        body.slug, body.title, body.category, body.description, image,
         body.start_at, body.end_at, body.location, body.city, body.organization,
         request.user.email, body.ticket_type || 'free', body.price || null, body.ticket_url || null,
       ]
@@ -99,6 +104,44 @@ export async function createEvent(request, response, next) {
       response.status(409).json({ message: 'Ya existe un evento con ese slug' })
       return
     }
+    next(error)
+  }
+}
+
+export async function updateEventDetails(request, response, next) {
+  try {
+    const body = request.body
+    const requiredFields = ['title', 'category', 'description', 'start_at', 'end_at', 'location', 'city', 'organization']
+    const missingField = requiredFields.find((field) => !String(body[field] || '').trim())
+    if (missingField) {
+      response.status(400).json({ message: `Falta el campo obligatorio: ${missingField}` })
+      return
+    }
+
+    const isAdmin = request.user.role === 'admin'
+    const image = body.image_source
+      ? await resolveImage(body.image_source, 'events', request.params.slug)
+      : body.image || null
+    const result = await pool.query(
+      `UPDATE events SET
+        title = $1, category = $2, description = $3, image = COALESCE($4, image),
+        start_at = $5, end_at = $6, location = $7, city = $8, organization = $9,
+        ticket_type = $10, price = $11, ticket_url = $12
+       WHERE slug = $13 AND ($14 OR organizer_email = $15)
+       RETURNING *`,
+      [
+        body.title, body.category, body.description, image,
+        body.start_at, body.end_at, body.location, body.city, body.organization,
+        body.ticket_type || 'free', body.price || null, body.ticket_url || null,
+        request.params.slug, isAdmin, request.user.email,
+      ]
+    )
+    if (!result.rows.length) {
+      response.status(404).json({ message: 'Evento no encontrado o sin permiso' })
+      return
+    }
+    response.json(result.rows[0])
+  } catch (error) {
     next(error)
   }
 }
@@ -151,9 +194,10 @@ export async function updateEventStatus(request, response, next) {
 
 export async function deleteEvent(request, response, next) {
   try {
+    const isAdmin = request.user.role === 'admin'
     const result = await pool.query(
-      'DELETE FROM events WHERE slug = $1 AND organizer_email = $2 RETURNING slug',
-      [request.params.slug, request.user.email]
+      'DELETE FROM events WHERE slug = $1 AND ($2 OR organizer_email = $3) RETURNING slug',
+      [request.params.slug, isAdmin, request.user.email]
     )
     if (!result.rows.length) {
       response.status(404).json({ message: 'Evento no encontrado o sin permiso' })
