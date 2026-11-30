@@ -69,6 +69,22 @@ export async function resolveImage(imageSource, folder, key) {
     body: bytes,
   })
   if (!upload.ok) {
+    const responseText = await upload.text().catch(() => '')
+    let details = upload.statusText
+    try {
+      const responseBody = JSON.parse(responseText)
+      details = [responseBody.statusCode, responseBody.error, responseBody.message]
+        .filter(Boolean)
+        .join(': ')
+        .slice(0, 400) || details
+    } catch {
+      // Keep a short response excerpt when Storage does not return JSON.
+    }
+    console.error('[storage] Supabase image upload rejected', {
+      status: upload.status,
+      statusText: upload.statusText,
+      details,
+    })
     throw httpError(502, 'No se pudo guardar la imagen. Intentá con otra imagen o una URL.')
   }
 
