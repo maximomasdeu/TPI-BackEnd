@@ -71,6 +71,72 @@ export async function createAnniversary(request, response, next) {
   }
 }
 
+// Permite al organizador corregir su efeméride y devolverla a revisión.
+export async function updateAnniversaryDetails(request, response, next) {
+  try {
+    if (request.user.role !== 'organizer') {
+      response.status(403).json({ message: 'Solo un organizador puede modificar su efeméride' })
+      return
+    }
+
+    const body = request.body
+    const title = String(body.title || '').trim()
+    const description = String(body.description || '').trim()
+    const organization = String(body.organization || '').trim()
+    const day = Number(body.day)
+    const month = Number(body.month)
+    if (!title || !description || !organization || !Number.isInteger(day) || !Number.isInteger(month)
+      || day < 1 || day > 31 || month < 1 || month > 12) {
+      response.status(400).json({ message: 'Completá el título, la descripción, la organización y una fecha válida' })
+      return
+    }
+
+    const current = await pool.query(
+      'SELECT status FROM anniversaries WHERE id = $1 AND organizer_email = $2',
+      [request.params.id, request.user.email]
+    )
+    if (!current.rows.length) {
+      response.status(404).json({ message: 'Efeméride no encontrada o sin permiso' })
+      return
+    }
+    const currentStatus = current.rows[0].status
+    if (!['pending', 'changes_requested'].includes(currentStatus)) {
+      response.status(400).json({ message: 'El estado actual de la efeméride no permite modificarla' })
+      return
+    }
+
+    const slug = slugify(`${title}-${month}-${day}`)
+    if (!slug) {
+      response.status(400).json({ message: 'El título no permite crear una identificación válida' })
+      return
+    }
+    const image = body.image_source
+      ? await resolveImage(body.image_source, 'anniversaries', slug)
+      : null
+    const result = await pool.query(
+      `UPDATE anniversaries SET
+        slug = $1, title = $2, description = $3, day = $4, month = $5,
+        organization = $6, image = COALESCE($7, image), status = 'pending',
+        review_note = '', submitted_at = CURRENT_DATE
+       WHERE id = $8 AND organizer_email = $9 AND status = $10
+       RETURNING *`,
+      [slug, title, description, day, month, organization, image,
+        request.params.id, request.user.email, currentStatus]
+    )
+    if (!result.rows.length) {
+      response.status(409).json({ message: 'El estado de la efeméride cambió. Volvé al panel y recargá antes de editarla.' })
+      return
+    }
+    response.json(result.rows[0])
+  } catch (error) {
+    if (error.code === '23505') {
+      response.status(409).json({ message: 'Ya existe una efeméride con ese título y fecha' })
+      return
+    }
+    next(error)
+  }
+}
+
 export async function updateAnniversaryStatus(request, response, next) {
   try {
     if (request.user.role !== 'admin') {
