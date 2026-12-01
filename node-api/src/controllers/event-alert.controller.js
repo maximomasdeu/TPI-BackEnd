@@ -1,6 +1,29 @@
 import { pool } from '../config/db.js'
 
 const publicStatuses = ['published', 'suspended', 'rescheduled', 'past', 'cancelled']
+let alertSubscriptionsTableReady
+
+// Vercel carga app.js como función y no ejecuta server.js, donde se inicializa el esquema local.
+function ensureAlertSubscriptionsTable() {
+  if (!alertSubscriptionsTableReady) {
+    alertSubscriptionsTableReady = pool.query(`
+      CREATE TABLE IF NOT EXISTS event_alert_subscriptions (
+        id BIGSERIAL PRIMARY KEY,
+        event_slug VARCHAR(200) NOT NULL,
+        email VARCHAR(254) NOT NULL,
+        subscribed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (event_slug, email)
+      )
+    `).then(() => pool.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS event_alert_subscriptions_event_slug_email_key
+      ON event_alert_subscriptions (event_slug, email)
+    `)).catch((error) => {
+      alertSubscriptionsTableReady = null
+      throw error
+    })
+  }
+  return alertSubscriptionsTableReady
+}
 
 export async function getEventAlertStatus(request, response, next) {
   try {
@@ -33,6 +56,7 @@ export async function subscribeToEventAlerts(request, response, next) {
       response.status(404).json({ message: 'El evento no está disponible para avisos' })
       return
     }
+    await ensureAlertSubscriptionsTable()
     const result = await pool.query(
       `INSERT INTO event_alert_subscriptions (event_slug, email)
        VALUES ($1, $2) ON CONFLICT (event_slug, email) DO NOTHING RETURNING id`,
@@ -50,3 +74,4 @@ export async function subscribeToEventAlerts(request, response, next) {
     next(error)
   }
 }
+
