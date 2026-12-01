@@ -9,6 +9,14 @@ export function healthCheck(request, response) {
 
 export async function listEvents(request, response, next) {
   try {
+    // Actualiza en la base los eventos públicos cuyo horario ya terminó.
+    await pool.query(
+      `UPDATE events
+       SET status = 'past'
+       WHERE status IN ('published', 'suspended', 'rescheduled')
+         AND end_at <= NOW()`
+    )
+
     const isAdmin = request.user?.role === 'admin'
     const email = request.user?.email
     const requestedStatus = request.query.status
@@ -216,3 +224,4 @@ export async function deleteEvent(request, response, next) {
     next(error)
   }
 }
+
