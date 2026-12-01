@@ -59,7 +59,7 @@ export async function subscribeToEventAlerts(request, response, next) {
     await ensureAlertSubscriptionsTable()
     const result = await pool.query(
       `INSERT INTO event_alert_subscriptions (event_slug, email)
-       VALUES ($1, $2) ON CONFLICT (event_slug, email) DO NOTHING RETURNING id`,
+       VALUES ($1, $2) ON CONFLICT (event_slug, email) DO NOTHING RETURNING event_slug`,
       [request.params.slug, email]
     )
     const subscribed = Boolean(result.rows.length)
@@ -74,4 +74,3 @@ export async function subscribeToEventAlerts(request, response, next) {
     next(error)
   }
 }
-
