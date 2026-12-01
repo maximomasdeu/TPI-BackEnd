@@ -126,7 +126,15 @@ export async function updateEventDetails(request, response, next) {
       `UPDATE events SET
         title = $1, category = $2, description = $3, image = COALESCE($4, image),
         start_at = $5, end_at = $6, location = $7, city = $8, organization = $9,
-        ticket_type = $10, price = $11, ticket_url = $12
+        ticket_type = $10, price = $11, ticket_url = $12,
+        status = CASE
+          WHEN NOT $14 AND status = 'changes_requested' THEN 'pending'
+          ELSE status
+        END,
+        review_note = CASE
+          WHEN NOT $14 AND status = 'changes_requested' THEN ''
+          ELSE review_note
+        END
        WHERE slug = $13 AND ($14 OR organizer_email = $15)
        RETURNING *`,
       [
