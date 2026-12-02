@@ -66,10 +66,11 @@ test('GET /anniversaries/:id obtiene por id y responde 404 si no existe', async 
 test('POST /anniversaries crea con autenticacion y valida los campos y la fecha', async () => {
   const body = { title: 'Aniversario nuevo', description: 'Descripcion', day: 12, month: 5, organization: 'Club' }
   await withApi(async (sql, values) => {
-    assert.match(sql, /INSERT INTO anniversaries/)
-    assert.equal(values[0], body.title)
-    assert.equal(values[6], organizer.email)
-    return { rows: [{ ...anniversary, ...body }] }
+    assert.match(sql, /INSERT INTO anniversaries \(\s*slug,/)
+    assert.match(values[0], /^aniversario-nuevo-[0-9a-f-]{36}$/)
+    assert.equal(values[1], body.title)
+    assert.equal(values[7], organizer.email)
+    return { rows: [{ ...anniversary, slug: values[0], ...body }] }
   }, async (url) => {
     const result = await request(url, '/anniversaries', { method: 'POST', body, headers: auth() })
     assert.equal(result.status, 201)

@@ -107,6 +107,7 @@ for (const initialStatus of ['changes_requested', 'pending', 'published', 'resch
       }
       assert.match(sql, /UPDATE events/)
       assert.match(sql, /status = 'pending'/)
+      assert.doesNotMatch(sql, /change_request\s*=/)
       assert.match(sql, /WHERE slug = \$13 AND organizer_email = \$14 AND status = \$15/)
       assert.equal(values[0], event.title)
       assert.deepEqual(values.slice(-3), ['evento-prueba', organizer.email, initialStatus])
@@ -146,6 +147,10 @@ test('PATCH /events/:slug valida rol, campos, estado previo y existencia', async
 test('PATCH /events/:slug/status modifica el estado y valida el estado solicitado', async () => {
   await withApi(async (sql, values) => {
     assert.match(sql, /UPDATE events/)
+    assert.match(sql, /status = \$1::varchar/)
+    assert.match(sql, /change_request = CASE WHEN \$1::varchar = 'changes_requested'/)
+    assert.match(sql, /review_note = \$2::text/)
+    assert.match(sql, /'note', \$2::text/)
     assert.equal(values[0], 'published')
     assert.equal(values[4], 'evento-prueba')
     return { rows: [{ ...event, status: 'published' }] }
@@ -168,6 +173,28 @@ test('PATCH /events/:slug/status modifica el estado y valida el estado solicitad
   await withApi(async () => ({ rows: [] }), async (url) => {
     const result = await request(url, '/events/no-existe/status', { method: 'PATCH', body: { status: 'published' }, headers: auth(admin) })
     assert.equal(result.status, 404)
+  })
+})
+
+test('PATCH /events/:slug/status guarda el ticket y la versión previa al solicitar cambios', async () => {
+  const note = 'Corregí el horario y completá el precio de las entradas.'
+  await withApi(async (sql, values) => {
+    assert.match(sql, /change_request = CASE WHEN \$1::varchar = 'changes_requested'/)
+    assert.match(sql, /'note', \$2/)
+    assert.match(sql, /'before', jsonb_build_object/)
+    assert.match(sql, /'title', title/)
+    assert.match(sql, /'ticket_url', ticket_url/)
+    assert.equal(values[0], 'changes_requested')
+    assert.equal(values[1], note)
+    return { rows: [{ ...event, status: 'changes_requested', review_note: note }] }
+  }, async (url) => {
+    const result = await request(url, '/events/evento-prueba/status', {
+      method: 'PATCH',
+      body: { status: 'changes_requested', review_note: note },
+      headers: auth(admin),
+    })
+    assert.equal(result.status, 200)
+    assert.equal(result.body.review_note, note)
   })
 })
 

@@ -60,9 +60,90 @@ function managementPage(response, title, content) {
   response.set({
     'Cache-Control': 'no-store',
     'Referrer-Policy': 'no-referrer',
-    'Content-Security-Policy': "default-src 'none'; form-action 'self'; frame-ancestors 'none'",
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
   })
-  response.type('html').send(`<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Agenda Ciudad</title><main><h1>${title}</h1>${content}</main></html>`)
+  response.type('html').send(`<!doctype html>
+    <html lang="es">
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>${title} | Agenda Ciudad</title>
+        <style>
+          * { box-sizing: border-box; }
+          body {
+            min-height: 100vh;
+            margin: 0;
+            padding: 24px;
+            display: grid;
+            place-items: center;
+            background: #f2ead8;
+            color: #5f3711;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+          }
+          main {
+            width: min(100%, 440px);
+            padding: 36px;
+            border: 1px solid #d9c5a8;
+            border-radius: 20px;
+            background: #f7f6e4;
+            box-shadow: 0 16px 48px rgb(95 55 17 / 10%);
+          }
+          .brand {
+            margin-bottom: 28px;
+            font-size: 0.8rem;
+            font-weight: 750;
+            letter-spacing: 0.12em;
+          }
+          .icon {
+            display: grid;
+            width: 48px;
+            height: 48px;
+            margin-bottom: 20px;
+            place-items: center;
+            border-radius: 14px;
+            background: #e2d5c1;
+            font-size: 1.4rem;
+          }
+          h1 {
+            margin: 0 0 12px;
+            font-size: clamp(1.7rem, 6vw, 2rem);
+            line-height: 1.15;
+          }
+          p {
+            margin: 0 0 24px;
+            color: rgb(95 55 17 / 78%);
+            line-height: 1.6;
+          }
+          form { margin-top: 28px; }
+          button {
+            width: 100%;
+            min-height: 48px;
+            padding: 12px 20px;
+            border: 0;
+            border-radius: 10px;
+            background: #5f3711;
+            color: #fff;
+            font: inherit;
+            font-weight: 700;
+            cursor: pointer;
+          }
+          button:hover { filter: brightness(1.15); }
+          button:focus-visible { outline: 3px solid #d4c098; outline-offset: 3px; }
+          @media (max-width: 480px) {
+            body { padding: 16px; }
+            main { padding: 28px 24px; }
+          }
+        </style>
+      </head>
+      <body>
+        <main>
+          <div class="brand">AGENDA CIUDAD</div>
+          <div class="icon" aria-hidden="true">✉</div>
+          <h1>${title}</h1>
+          ${content}
+        </main>
+      </body>
+    </html>`)
 }
 
 // GET muestra el formulario de confirmación o baja. Solo el POST cambia la suscripción.
@@ -75,7 +156,10 @@ router.route('/:token/:action')
   })
   .get((request, response) => {
     const label = request.params.action === 'confirmar' ? 'Confirmar avisos' : 'Dejar de recibir avisos'
-    managementPage(response, label, `<form method="post"><button type="submit">${label}</button></form>`)
+    const description = request.params.action === 'confirmar'
+      ? 'Confirmá que querés recibir por correo las novedades sobre este evento.'
+      : 'Si continuás, vas a dejar de recibir avisos por correo sobre este evento.'
+    managementPage(response, label, `<p>${description}</p><form method="post"><button type="submit">${label}</button></form>`)
   })
   .post(async (request, response) => {
     const { token, action } = request.params

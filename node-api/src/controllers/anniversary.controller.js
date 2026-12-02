@@ -1,8 +1,20 @@
+import { randomUUID } from 'node:crypto'
 import { pool } from '../config/db.js'
 import { deleteStoredImage, processAndStoreEventImage } from '../services/event-image.service.js'
 import { proposalVisibility } from './proposal-visibility.js'
 
 const publicStatuses = ['published']
+
+function createAnniversarySlug(title) {
+  const titleSlug = String(title).toLocaleLowerCase('es-AR')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 150)
+    .replace(/-+$/g, '')
+  return `${titleSlug || 'efemeride'}-${randomUUID()}`
+}
 
 // Lista efemérides por fecha y aplica filtros de estado y permisos de administración.
 export async function listAnniversaries(request, response, next) {
@@ -65,6 +77,7 @@ export async function createAnniversary(request, response, next) {
       return
     }
 
+    const slug = createAnniversarySlug(body.title)
     if (body.image_source && body.image) {
       const error = new Error('Elegí una sola fuente para la imagen de la efeméride.')
       error.statusCode = 400
@@ -77,12 +90,12 @@ export async function createAnniversary(request, response, next) {
 
     const result = await pool.query(
       `INSERT INTO anniversaries (
-        title, description, day, month, organization, image,
+        slug, title, description, day, month, organization, image,
         organizer_email, status, submitted_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,'pending',CURRENT_DATE)
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending',CURRENT_DATE)
       RETURNING *`,
       [
-        body.title, body.description, day, month, body.organization,
+        slug, body.title, body.description, day, month, body.organization,
         storedImage?.url || body.image || null, request.user.email,
       ]
     )

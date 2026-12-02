@@ -194,8 +194,25 @@ export async function updateEventStatus(request, response, next) {
 
     const result = await pool.query(
       `UPDATE events
-       SET status = $1,
-           review_note = $2,
+         SET status = $1::varchar,
+             review_note = $2::text,
+           change_request = CASE WHEN $1::varchar = 'changes_requested' THEN jsonb_build_object(
+               'note', $2::text,
+             'before', jsonb_build_object(
+               'title', title,
+               'category', category,
+               'description', description,
+               'image', image,
+               'start_at', start_at,
+               'end_at', end_at,
+               'location', location,
+               'city', city,
+               'organization', organization,
+               'ticket_type', ticket_type,
+               'price', price,
+               'ticket_url', ticket_url
+             )
+           ) ELSE NULL END,
            previous_start_at = CASE
              WHEN $3::timestamptz IS NOT NULL AND start_at IS DISTINCT FROM $3::timestamptz
              THEN start_at ELSE previous_start_at END,
